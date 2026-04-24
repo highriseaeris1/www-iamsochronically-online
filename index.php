@@ -153,34 +153,49 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
             });
 
         // --- feature 3: live ping measurement ---
+        // measures time-to-first-byte via xhr (closest to real ping)
         function measurePing() {
+            const xhr = new XMLHttpRequest();
             const start = performance.now();
-            fetch('ping.php?t=' + Date.now(), { cache: 'no-store' })
-                .then(response => {
-                    if (!response.ok) throw new Error("status " + response.status);
-                    return response.json();
-                })
-                .then(() => {
-                    const pingTime = Math.round(performance.now() - start);
-                    const badge = document.getElementById('ping-badge');
-                    const statusText = document.getElementById('ping-status-text');
-                    document.getElementById('server-ping').innerText = pingTime;
+            let headerTime = 0;
 
-                    if (pingTime < 200) {
-                        badge.className = 'status-badge';
-                        statusText.innerText = '200 ok: ';
-                    } else {
-                        badge.className = 'status-badge status-warning';
-                        statusText.innerText = '200 ok (slow): ';
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === 2) {
+                    // headers received = server has responded (time to first byte)
+                    headerTime = performance.now();
+                }
+                if (xhr.readyState === 4) {
+                    if (xhr.status === 200 && headerTime > 0) {
+                        const pingTime = Math.round(headerTime - start);
+                        const badge = document.getElementById('ping-badge');
+                        const statusText = document.getElementById('ping-status-text');
+                        document.getElementById('server-ping').innerText = pingTime;
+
+                        if (pingTime < 200) {
+                            badge.className = 'status-badge';
+                            statusText.innerText = '200 ok: ';
+                        } else {
+                            badge.className = 'status-badge status-warning';
+                            statusText.innerText = '200 ok (slow): ';
+                        }
+                    } else if (xhr.status !== 200) {
+                        const badge = document.getElementById('ping-badge');
+                        badge.className = 'status-badge status-error';
+                        document.getElementById('ping-status-text').innerText = 'error: ';
+                        document.getElementById('server-ping').innerText = 'offline';
                     }
-                })
-                .catch(error => {
-                    console.error("ping error: ", error);
-                    const badge = document.getElementById('ping-badge');
-                    badge.className = 'status-badge status-error';
-                    document.getElementById('ping-status-text').innerText = 'error: ';
-                    document.getElementById('server-ping').innerText = 'offline';
-                });
+                }
+            };
+
+            xhr.onerror = function() {
+                const badge = document.getElementById('ping-badge');
+                badge.className = 'status-badge status-error';
+                document.getElementById('ping-status-text').innerText = 'error: ';
+                document.getElementById('server-ping').innerText = 'offline';
+            };
+
+            xhr.open('GET', 'ping.php?t=' + Date.now(), true);
+            xhr.send();
         }
 
         measurePing();
