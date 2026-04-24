@@ -1,5 +1,34 @@
 <?php
 // main entry point
+
+// --- security headers (csp + anti-scraping) ---
+// content security policy: restrict what can load and who can embed
+header("Content-Security-Policy: "
+    . "default-src 'self'; "
+    . "script-src 'self' 'unsafe-inline'; "
+    . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    . "font-src https://fonts.gstatic.com; "
+    . "img-src 'self' https://flagcdn.com data:; "
+    . "connect-src 'self'; "
+    . "frame-ancestors 'none'; "
+    . "base-uri 'self'; "
+    . "form-action 'none';"
+);
+
+// prevent iframe embedding
+header("X-Frame-Options: DENY");
+
+// prevent mime-type sniffing
+header("X-Content-Type-Options: nosniff");
+
+// don't leak referrer data
+header("Referrer-Policy: no-referrer");
+
+// restrict browser features
+header("Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=(), browsing-topics=()");
+
+// tell ai crawlers and archivers to go away
+header("X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate");
 $titles = [
     "site is UP!",
     "we good",
@@ -124,6 +153,7 @@ $ip_data = json_encode([
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $random_title; ?></title>
     <meta name="description" content="random site (not worth your time)">
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
 
     <!-- link to our newly refactored glassmorphism css -->
     <link rel="stylesheet" href="assets/css/style.css">
