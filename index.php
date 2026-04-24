@@ -153,17 +153,32 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
             });
 
         // --- feature 3: live ping measurement ---
-        // browser already has anubis cookie from page load, so ping.php works
+        // uses resource timing api for accurate server latency (no dns/tls overhead)
+        let pingCounter = 0;
+
         function measurePing() {
-            const start = performance.now();
-            fetch('ping.php?t=' + Date.now(), { cache: 'no-store' })
+            const pingUrl = 'ping.php?p=' + (pingCounter++);
+            fetch(pingUrl, { cache: 'no-store' })
                 .then(response => {
                     if (!response.ok) throw new Error("status " + response.status);
-                    const end = performance.now();
-                    const pingTime = Math.round(end - start);
+
+                    // get accurate timing from resource timing api
+                    const entries = performance.getEntriesByName(window.location.origin + '/' + pingUrl, 'resource');
+                    const entry = entries.length ? entries[entries.length - 1] : null;
+
+                    let pingTime;
+                    if (entry && entry.responseStart > 0 && entry.requestStart > 0) {
+                        // server processing + network transit only
+                        pingTime = Math.round(entry.responseStart - entry.requestStart);
+                    } else if (entry && entry.responseEnd > 0 && entry.fetchStart > 0) {
+                        // fallback: full round trip
+                        pingTime = Math.round(entry.responseEnd - entry.fetchStart);
+                    } else {
+                        return; // skip this measurement
+                    }
+
                     const badge = document.getElementById('ping-badge');
                     const statusText = document.getElementById('ping-status-text');
-
                     document.getElementById('server-ping').innerText = pingTime;
 
                     if (pingTime < 150) {
