@@ -153,13 +153,10 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
             });
 
         // --- feature 3: live ping measurement ---
-        // pings a static asset to avoid anubis/cloudflare challenge interception
+        // browser already has anubis cookie from page load, so ping.php works
         function measurePing() {
             const start = performance.now();
-            fetch('assets/css/style.css?t=' + Date.now(), {
-                cache: 'no-store',
-                method: 'HEAD'
-            })
+            fetch('ping.php?t=' + Date.now(), { cache: 'no-store' })
                 .then(response => {
                     if (!response.ok) throw new Error("status " + response.status);
                     const end = performance.now();
@@ -169,7 +166,7 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
 
                     document.getElementById('server-ping').innerText = pingTime;
 
-                    if (pingTime < 300) {
+                    if (pingTime < 150) {
                         badge.className = 'status-badge';
                         statusText.innerText = '200 ok: ';
                     } else {
