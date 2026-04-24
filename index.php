@@ -153,7 +153,7 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         setInterval(updateNetworkInfo, 30000);
 
         // --- feature 3: live ping measurement ---
-        // measures time-to-first-byte via xhr (closest to real ping)
+        // measures time-to-first-byte via xhr to minimal 204 endpoint
         function measurePing() {
             const xhr = new XMLHttpRequest();
             const start = performance.now();
@@ -161,11 +161,11 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
 
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 2) {
-                    // headers received = server has responded (time to first byte)
+                    // headers received = server responded (time to first byte)
                     headerTime = performance.now();
                 }
                 if (xhr.readyState === 4) {
-                    if (xhr.status === 200 && headerTime > 0) {
+                    if ((xhr.status === 200 || xhr.status === 204) && headerTime > 0) {
                         const pingTime = Math.round(headerTime - start);
                         const badge = document.getElementById('ping-badge');
                         const statusText = document.getElementById('ping-status-text');
@@ -178,7 +178,7 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
                             badge.className = 'status-badge status-warning';
                             statusText.innerText = '200 ok (slow): ';
                         }
-                    } else if (xhr.status !== 200) {
+                    } else if (xhr.status !== 200 && xhr.status !== 204) {
                         const badge = document.getElementById('ping-badge');
                         badge.className = 'status-badge status-error';
                         document.getElementById('ping-status-text').innerText = 'error: ';

@@ -1,8 +1,6 @@
 <?php
-// simple api endpoint to respond to ping requests and measure latency
-header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-
-// returning current microtime to acknowledge request
-echo json_encode(['status' => 'pong', 'server_time' => microtime(true)]);
-?>
+// ultra-minimal ping endpoint — 204 no content, zero body
+// reduces http overhead to absolute minimum for realistic latency measurement
+http_response_code(204);
+header('Cache-Control: no-cache, no-store, must-revalidate');
+header('Timing-Allow-Origin: *');
