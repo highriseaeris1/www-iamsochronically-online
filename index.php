@@ -3,7 +3,6 @@
 
 // --- security headers (anti-scraping, same purpose as robots.txt) ---
 header("X-Frame-Options: DENY");
-header("X-Content-Type-Options: nosniff");
 header("Referrer-Policy: no-referrer");
 header("Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=(), browsing-topics=()");
 header("X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate");
@@ -38,8 +37,10 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
     <meta name="description" content="random site (not worth your time)">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
 
-    <!-- link to our glassmorphism css -->
-    <link rel="stylesheet" href="assets/css/style.css">
+    <!-- inline css (avoids anubis intercepting separate css requests) -->
+    <style>
+    <?php include 'assets/css/style.css'; ?>
+    </style>
 
     <!-- modern typography from google fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
