@@ -244,7 +244,14 @@ $ip_data = json_encode([
         const ipData = <?php echo $ip_data; ?>;
 
         document.getElementById('user-ip').innerText = ipData.ip;
-        document.getElementById('user-location').innerText = ipData.city || '-';
+
+        // use server-side city if available, otherwise extract from browser timezone
+        // e.g. "Asia/Jakarta" -> "jakarta", "America/New_York" -> "new york"
+        let cityName = ipData.city;
+        if (!cityName && browserTimezone) {
+            cityName = browserTimezone.split('/').pop().replace(/_/g, ' ').toLowerCase();
+        }
+        document.getElementById('user-location').innerText = cityName || '-';
 
         if (ipData.country_code && ipData.country_code !== '') {
             const flagImg = document.getElementById('user-flag');

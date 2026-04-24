@@ -130,11 +130,12 @@ h1 {
     width: 200px;
     height: auto;
     margin: 0 auto 1.5rem auto;
-    transition: filter 0.4s ease;
+    position: relative;
+    transition: transform 0.4s ease;
 }
 
 .hero-image:hover {
-    filter: drop-shadow(0 0 15px var(--accent-color));
+    transform: translateY(-2px);
 }
 
 .description {
