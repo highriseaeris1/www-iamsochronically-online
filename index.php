@@ -127,30 +127,30 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         setInterval(updateTime, 1000);
         updateTime();
 
-        // --- feature 2: fetch location from browser (geo api) ---
-        // the browser fetches this directly — no server-side call needed
-        fetch('https://get.geojs.io/v1/ip/geo.json')
-            .then(r => r.json())
-            .then(data => {
-                if (data.city) {
-                    document.getElementById('user-location').innerText = data.city.toLowerCase();
-                }
-                // set flag if not already rendered server-side
-                const flagEl = document.getElementById('user-flag');
-                if (flagEl && data.country_code) {
-                    flagEl.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
-                    flagEl.style.display = 'inline-block';
-                }
-                // update ip if server didn't have it
-                const ipEl = document.getElementById('user-ip');
-                if (ipEl.innerText === 'scanning...' && data.ip) {
-                    ipEl.innerText = data.ip;
-                }
-            })
-            .catch(() => {
-                const loc = document.getElementById('user-location');
-                if (loc.innerText === 'detecting...') loc.innerText = '-';
-            });
+        // --- feature 2: live ip and location detection ---
+        // refreshes every 30s to detect network changes (vpn, wifi switch, etc)
+        function updateNetworkInfo() {
+            fetch('https://get.geojs.io/v1/ip/geo.json')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ip) document.getElementById('user-ip').innerText = data.ip;
+                    if (data.city) document.getElementById('user-location').innerText = data.city.toLowerCase();
+                    const flagEl = document.getElementById('user-flag');
+                    if (flagEl && data.country_code) {
+                        flagEl.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
+                        flagEl.style.display = 'inline-block';
+                    }
+                })
+                .catch(() => {
+                    const loc = document.getElementById('user-location');
+                    if (loc.innerText === 'detecting...') loc.innerText = '-';
+                    const ipEl = document.getElementById('user-ip');
+                    if (ipEl.innerText === 'scanning...') ipEl.innerText = '-';
+                });
+        }
+
+        updateNetworkInfo();
+        setInterval(updateNetworkInfo, 30000);
 
         // --- feature 3: live ping measurement ---
         // measures time-to-first-byte via xhr (closest to real ping)
@@ -200,6 +200,13 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
 
         measurePing();
         setInterval(measurePing, 2000);
+
+        // --- feature 4: disable copy, paste, and right-click ---
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        document.addEventListener('copy', e => e.preventDefault());
+        document.addEventListener('cut', e => e.preventDefault());
+        document.addEventListener('paste', e => e.preventDefault());
+        document.addEventListener('selectstart', e => e.preventDefault());
     </script>
 </body>
 
