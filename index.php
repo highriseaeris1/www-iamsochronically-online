@@ -1,18 +1,7 @@
 <?php
 // main entry point
 
-// --- security headers (csp + anti-scraping) ---
-header("Content-Security-Policy: "
-    . "default-src 'self'; "
-    . "script-src 'self' 'unsafe-inline'; "
-    . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    . "font-src https://fonts.gstatic.com; "
-    . "img-src 'self' https://flagcdn.com data:; "
-    . "connect-src 'self' https://get.geojs.io; "
-    . "frame-ancestors 'none'; "
-    . "base-uri 'self'; "
-    . "form-action 'none';"
-);
+// --- security headers (anti-scraping, same purpose as robots.txt) ---
 header("X-Frame-Options: DENY");
 header("X-Content-Type-Options: nosniff");
 header("Referrer-Policy: no-referrer");
