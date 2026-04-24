@@ -154,12 +154,10 @@ $random_title = $titles[array_rand($titles)];
         fetchIpInfo();
 
         // --- feature 3: live ping measurement ---
-        // pings the server exactly where it's hosted
-        const hostUrl = window.location.protocol + "//" + window.location.host;
-
+        // pings the server using relative path for compatibility
         function measurePing() {
             const start = performance.now();
-            fetch(hostUrl + '/ping.php?t=' + Date.now(), { cache: 'no-store' })
+            fetch('ping.php?t=' + Date.now(), { cache: 'no-store' })
                 .then(response => {
                     if (!response.ok) throw new Error("status " + response.status);
                     return response.json();
