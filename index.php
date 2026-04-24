@@ -55,8 +55,8 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         <h1><?php echo $random_title; ?></h1>
         <div class="subtitle">you've entered xea/kira's site</div>
 
-        <!-- featured image -->
-        <img src="assets/images/party.gif" alt="catPARTY" class="hero-image">
+        <!-- featured image (inlined to bypass anubis) -->
+        <img src="data:image/gif;base64,<?php echo base64_encode(file_get_contents('assets/images/party.gif')); ?>" alt="catPARTY" class="hero-image">
 
         <!-- paragraph description -->
         <p class="description">
@@ -97,13 +97,13 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         <div class="deployment-section">
             <div class="logos">
                 <a href="https://nevacloud.com/vps-murah/" target="_blank" rel="noopener noreferrer">
-                    <img src="assets/images/logo-nevacloud.svg" alt="nevacloud">
+                    <img src="data:image/svg+xml;base64,<?php echo base64_encode(file_get_contents('assets/images/logo-nevacloud.svg')); ?>" alt="nevacloud">
                 </a>
                 <a href="https://www.hostinger.com/id/domain-murah" target="_blank" rel="noopener noreferrer">
-                    <img src="assets/images/logo-hostinger.svg" alt="hostinger">
+                    <img src="data:image/svg+xml;base64,<?php echo base64_encode(file_get_contents('assets/images/logo-hostinger.svg')); ?>" alt="hostinger">
                 </a>
                 <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
-                    <img src="assets/images/logo-cloudflare.svg" alt="cloudflare">
+                    <img src="data:image/svg+xml;base64,<?php echo base64_encode(file_get_contents('assets/images/logo-cloudflare.svg')); ?>" alt="cloudflare">
                 </a>
             </div>
         </div>
