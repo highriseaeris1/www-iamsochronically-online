@@ -8,6 +8,62 @@ $titles = [
     "welcome"
 ];
 $random_title = $titles[array_rand($titles)];
+
+// --- server-side ip detection (works behind cloudflare + anubis) ---
+// cloudflare headers are the most reliable source
+$ip = $_SERVER['HTTP_CF_CONNECTING_IP']
+    ?? $_SERVER['HTTP_X_FORWARDED_FOR']
+    ?? $_SERVER['HTTP_X_REAL_IP']
+    ?? $_SERVER['REMOTE_ADDR']
+    ?? '';
+
+// strip multiple IPs
+if (strpos($ip, ',') !== false) {
+    $ip = trim(explode(',', $ip)[0]);
+}
+
+// cloudflare provides country code directly
+$country_code = $_SERVER['HTTP_CF_IPCOUNTRY'] ?? '';
+
+// try to get city from cloudflare headers
+$city = $_SERVER['HTTP_CF_IPCITY'] ?? '';
+if ($city) $city = urldecode($city);
+
+// if no cloudflare headers (e.g. localhost), try a quick server-side lookup
+if (empty($country_code) || empty($city)) {
+    $lookup_ip = $ip;
+
+    // for localhost, get public ip first
+    $is_private = empty($ip) || $ip === '::1' || $ip === '127.0.0.1'
+        || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+
+    if ($is_private) {
+        $public_ip = @file_get_contents('https://api.ipify.org?format=text');
+        if ($public_ip !== false) {
+            $lookup_ip = trim($public_ip);
+            if (empty($ip) || $ip === '::1' || $ip === '127.0.0.1') $ip = $lookup_ip;
+        }
+    }
+
+    if (!empty($lookup_ip)) {
+        $ctx = stream_context_create(['http' => ['timeout' => 3, 'header' => "User-Agent: Mozilla/5.0\r\n"]]);
+        $geo_json = @file_get_contents("https://get.geojs.io/v1/ip/geo/{$lookup_ip}.json", false, $ctx);
+        if ($geo_json !== false) {
+            $geo = json_decode($geo_json, true);
+            if ($geo) {
+                if (empty($city)) $city = $geo['city'] ?? '';
+                if (empty($country_code)) $country_code = $geo['country_code'] ?? '';
+            }
+        }
+    }
+}
+
+// prepare data for inline injection (no ajax needed)
+$ip_data = json_encode([
+    'ip' => $ip ?: '-',
+    'city' => strtolower($city ?: ''),
+    'country_code' => strtolower($country_code ?: ''),
+]);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -87,82 +143,45 @@ $random_title = $titles[array_rand($titles)];
     <!-- client-side script for dynamic values -->
     <script>
         // --- feature 1: update time ---
-        function updateTime(timezone) {
-            const now = new Date();
-            let options = {
-                hour: '2-digit', minute: '2-digit', second: '2-digit',
-                hour12: false
-            };
-            if (timezone) {
-                try {
-                    options.timeZone = timezone;
-                } catch (e) {
-                    console.warn("invalid timezone, falling back to local time.");
-                }
-            }
+        // uses browser's own timezone detection (no api needed)
+        const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+        function updateTime() {
+            const now = new Date();
+            const options = {
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                hour12: false,
+                timeZone: browserTimezone
+            };
             document.getElementById('current-time').innerText = now.toLocaleTimeString('en-US', options).toLowerCase();
         }
 
-        let timeInterval = setInterval(() => updateTime(), 1000);
-        let userTimezone = null;
+        setInterval(updateTime, 1000);
+        updateTime();
 
-        // --- feature 2: fetch ip and location data ---
-        // tries server proxy first, then direct api as fallback
-        function applyIpData(data) {
-            document.getElementById('user-ip').innerText = data.ip || '-';
-            document.getElementById('user-location').innerText = (data.city || data.country || '-').toLowerCase();
+        // --- feature 2: apply ip data (injected server-side, no ajax) ---
+        const ipData = <?php echo $ip_data; ?>;
 
+        document.getElementById('user-ip').innerText = ipData.ip;
+        document.getElementById('user-location').innerText = ipData.city || '-';
+
+        if (ipData.country_code && ipData.country_code !== '') {
             const flagImg = document.getElementById('user-flag');
-            if (data.country_code) {
-                flagImg.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
-                flagImg.style.display = 'inline-block';
-            }
-
-            if (data.timezone) {
-                userTimezone = data.timezone;
-                clearInterval(timeInterval);
-                timeInterval = setInterval(() => updateTime(userTimezone), 1000);
-                updateTime(userTimezone);
-            }
+            flagImg.src = `https://flagcdn.com/w20/${ipData.country_code}.png`;
+            flagImg.style.display = 'inline-block';
         }
-
-        function fetchIpInfo() {
-            // attempt 1: our own server-side proxy
-            fetch('ipinfo.php?t=' + Date.now(), { cache: 'no-store' })
-                .then(r => r.ok ? r.json() : Promise.reject('proxy failed'))
-                .then(data => {
-                    if (data.success && data.ip) {
-                        applyIpData(data);
-                    } else {
-                        throw new Error('empty proxy response');
-                    }
-                })
-                .catch(() => {
-                    // attempt 2: direct api call as fallback
-                    fetch('https://get.geojs.io/v1/ip/geo.json')
-                        .then(r => r.ok ? r.json() : Promise.reject('geojs failed'))
-                        .then(data => applyIpData(data))
-                        .catch(err => {
-                            console.error("all ip fetch attempts failed: ", err);
-                            document.getElementById('user-ip').innerText = '-';
-                            document.getElementById('user-location').innerText = '-';
-                        });
-                });
-        }
-
-        fetchIpInfo();
 
         // --- feature 3: live ping measurement ---
-        // pings the server using relative path for compatibility
+        // pings a static asset to avoid anubis/cloudflare challenge interception
         function measurePing() {
             const start = performance.now();
-            fetch('ping.php?t=' + Date.now(), { cache: 'no-store' })
+            // ping the css file (static asset, won't be intercepted by anubis)
+            fetch('assets/css/style.css?t=' + Date.now(), {
+                cache: 'no-store',
+                method: 'HEAD'
+            })
                 .then(response => {
                     if (!response.ok) throw new Error("status " + response.status);
-                    return response.json();
-                })
-                .then(() => {
                     const end = performance.now();
                     const pingTime = Math.round(end - start);
                     const badge = document.getElementById('ping-badge');
@@ -170,7 +189,7 @@ $random_title = $titles[array_rand($titles)];
 
                     document.getElementById('server-ping').innerText = pingTime;
 
-                    if (pingTime < 150) {
+                    if (pingTime < 300) {
                         badge.className = 'status-badge';
                         statusText.innerText = '200 ok: ';
                     } else {
@@ -187,9 +206,9 @@ $random_title = $titles[array_rand($titles)];
                 });
         }
 
-        // run initial ping, then set interval for every 1s
+        // run initial ping, then set interval for every 2s
         measurePing();
-        setInterval(measurePing, 1000);
+        setInterval(measurePing, 2000);
     </script>
 </body>
 
