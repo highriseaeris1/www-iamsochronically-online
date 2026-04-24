@@ -29,7 +29,34 @@ $country_code = $_SERVER['HTTP_CF_IPCOUNTRY'] ?? '';
 $city = $_SERVER['HTTP_CF_IPCITY'] ?? '';
 if ($city) $city = urldecode($city);
 
-// if no cloudflare headers (e.g. localhost), try a quick server-side lookup
+// helper: fetch url with file_get_contents + curl fallback
+function geo_fetch($url) {
+    $ctx = stream_context_create(['http' => [
+        'timeout' => 5,
+        'ignore_errors' => true,
+        'header' => "User-Agent: Mozilla/5.0\r\n"
+    ]]);
+    $result = @file_get_contents($url, false, $ctx);
+    if ($result !== false) return $result;
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_USERAGENT => 'Mozilla/5.0',
+            CURLOPT_SSL_VERIFYPEER => false
+        ]);
+        $result = curl_exec($ch);
+        curl_close($ch);
+        if ($result !== false) return $result;
+    }
+
+    return false;
+}
+
+// if no cloudflare city header, try server-side geo lookup
 if (empty($country_code) || empty($city)) {
     $lookup_ip = $ip;
 
@@ -38,21 +65,45 @@ if (empty($country_code) || empty($city)) {
         || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
 
     if ($is_private) {
-        $public_ip = @file_get_contents('https://api.ipify.org?format=text');
+        $public_ip = geo_fetch('https://api.ipify.org?format=text');
         if ($public_ip !== false) {
             $lookup_ip = trim($public_ip);
-            if (empty($ip) || $ip === '::1' || $ip === '127.0.0.1') $ip = $lookup_ip;
+            if ($is_private) $ip = $lookup_ip;
         }
     }
 
     if (!empty($lookup_ip)) {
-        $ctx = stream_context_create(['http' => ['timeout' => 3, 'header' => "User-Agent: Mozilla/5.0\r\n"]]);
-        $geo_json = @file_get_contents("https://get.geojs.io/v1/ip/geo/{$lookup_ip}.json", false, $ctx);
+        // provider 1: geojs
+        $geo_json = geo_fetch("https://get.geojs.io/v1/ip/geo/{$lookup_ip}.json");
         if ($geo_json !== false) {
             $geo = json_decode($geo_json, true);
             if ($geo) {
                 if (empty($city)) $city = $geo['city'] ?? '';
                 if (empty($country_code)) $country_code = $geo['country_code'] ?? '';
+            }
+        }
+
+        // provider 2: ipwho.is (if city still empty)
+        if (empty($city)) {
+            $geo_json = geo_fetch("https://ipwho.is/{$lookup_ip}");
+            if ($geo_json !== false) {
+                $geo = json_decode($geo_json, true);
+                if ($geo && ($geo['success'] ?? false)) {
+                    if (empty($city)) $city = $geo['city'] ?? '';
+                    if (empty($country_code)) $country_code = $geo['country_code'] ?? '';
+                }
+            }
+        }
+
+        // provider 3: ip-api.com (if city still empty)
+        if (empty($city)) {
+            $geo_json = geo_fetch("http://ip-api.com/json/{$lookup_ip}?fields=city,countryCode");
+            if ($geo_json !== false) {
+                $geo = json_decode($geo_json, true);
+                if ($geo && ($geo['status'] ?? '') === 'success') {
+                    if (empty($city)) $city = $geo['city'] ?? '';
+                    if (empty($country_code)) $country_code = $geo['countryCode'] ?? '';
+                }
             }
         }
     }
