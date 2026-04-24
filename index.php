@@ -123,30 +123,47 @@ function inline_img($path, $mime) {
         setInterval(updateTime, 1000);
 
         // ===== feature 2: live ip + location =====
-        let geoRetries = 0;
+        let lastKnownIp = '';
 
         function applyGeoData(data) {
-            if (data.ip) $('user-ip').innerText = data.ip;
+            if (data.ip) {
+                $('user-ip').innerText = data.ip;
+                lastKnownIp = data.ip;
+            }
             if (data.city) $('user-location').innerText = data.city.toLowerCase();
 
             const flag = $('user-flag');
-            if (!flag || !data.country_code) return;
-
-            flag.src = 'https://flagcdn.com/w20/' + data.country_code.toLowerCase() + '.png';
+            if (!flag || !data.cc) return;
+            flag.src = 'https://flagcdn.com/w20/' + data.cc.toLowerCase() + '.png';
             flag.style.display = 'inline-block';
         }
 
-        function retryGeo() {
-            if (geoRetries >= 5) return;
-            geoRetries++;
-            setTimeout(updateNetworkInfo, 3000);
+        function showGeoFailed() {
+            if ($('user-location').innerText === 'detecting...') $('user-location').innerText = '-';
+            if ($('user-ip').innerText === 'scanning...') $('user-ip').innerText = '-';
         }
 
-        function updateNetworkInfo() {
-            fetch('https://get.geojs.io/v1/ip/geo.json')
-                .then(r => r.ok ? r.json() : Promise.reject())
-                .then(data => { geoRetries = 0; applyGeoData(data); })
-                .catch(retryGeo);
+        function parseGeoJs(d) { return { ip: d.ip, city: d.city, cc: d.country_code }; }
+        function parseIpWhoIs(d) { return d.success ? { ip: d.ip, city: d.city, cc: d.country_code } : null; }
+        function parseIpApi(d) { return d.status === 'success' ? { ip: d.query, city: d.city, cc: d.countryCode } : null; }
+
+        const geoProviders = [
+            { url: 'https://get.geojs.io/v1/ip/geo.json', parse: parseGeoJs },
+            { url: 'https://ipwho.is/', parse: parseIpWhoIs },
+            { url: 'http://ip-api.com/json/?fields=status,query,city,countryCode', parse: parseIpApi }
+        ];
+
+        async function updateNetworkInfo() {
+            for (const p of geoProviders) {
+                try {
+                    const r = await fetch(p.url, { cache: 'no-store' });
+                    if (!r.ok) continue;
+                    const raw = await r.json();
+                    const data = p.parse(raw);
+                    if (data && data.ip) { applyGeoData(data); return; }
+                } catch (e) { continue; }
+            }
+            showGeoFailed();
         }
 
         updateNetworkInfo();
@@ -189,23 +206,21 @@ function inline_img($path, $mime) {
         measurePing();
         setInterval(measurePing, 2000);
 
-        // ===== feature 4: reconnection detection =====
-        window.addEventListener('online', () => {
-            geoRetries = 0;
-            updateNetworkInfo();
-            measurePing();
-        });
+        // ===== feature 4: reconnection + network change detection =====
+        function refreshAll() { updateNetworkInfo(); measurePing(); }
 
+        window.addEventListener('online', refreshAll);
         window.addEventListener('offline', () => handlePingError('offline'));
 
-        // also detect network type changes (wifi <-> cellular)
+        // detect wifi <-> cellular switches
         if (navigator.connection) {
-            navigator.connection.addEventListener('change', () => {
-                geoRetries = 0;
-                updateNetworkInfo();
-                measurePing();
-            });
+            navigator.connection.addEventListener('change', refreshAll);
         }
+
+        // refresh when user returns to tab (catches changes made while away)
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') refreshAll();
+        });
 
         // ===== feature 5: disable copy/paste/right-click =====
         ['contextmenu', 'copy', 'cut', 'paste', 'selectstart'].forEach(evt => {
