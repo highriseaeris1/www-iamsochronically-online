@@ -108,12 +108,13 @@ $random_title = $titles[array_rand($titles)];
         let userTimezone = null;
 
         // --- feature 2: fetch ip and location data ---
-        // using ipwho.is to grab client-side network details reliably
-        fetch('https://ipwho.is/')
-            .then(response => response.json())
+        // using geojs to grab client-side network details reliably
+        fetch('https://get.geojs.io/v1/ip/geo.json')
+            .then(response => {
+                if (!response.ok) throw new Error("ip fetch failed");
+                return response.json();
+            })
             .then(data => {
-                if (!data.success) throw new Error(data.message || "ip fetch failed");
-
                 document.getElementById('user-ip').innerText = data.ip || 'unknown';
                 document.getElementById('user-location').innerText = (data.city || data.country || 'unknown').toLowerCase();
 
@@ -123,8 +124,8 @@ $random_title = $titles[array_rand($titles)];
                     flagImg.style.display = 'inline-block';
                 }
 
-                if (data.timezone && data.timezone.id) {
-                    userTimezone = data.timezone.id;
+                if (data.timezone) {
+                    userTimezone = data.timezone;
                     clearInterval(timeInterval);
                     timeInterval = setInterval(() => updateTime(userTimezone), 1000);
                     updateTime(userTimezone); // immediate update once timezone is resolved
