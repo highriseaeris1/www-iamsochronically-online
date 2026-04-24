@@ -114,17 +114,21 @@ $random_title = $titles[array_rand($titles)];
             .then(data => {
                 if (!data.success) throw new Error(data.message || "ip fetch failed");
 
-                document.getElementById('user-ip').innerText = data.ip;
-                document.getElementById('user-location').innerText = `${data.city.toLowerCase()}`;
+                document.getElementById('user-ip').innerText = data.ip || 'unknown';
+                document.getElementById('user-location').innerText = (data.city || data.country || 'unknown').toLowerCase();
 
                 const flagImg = document.getElementById('user-flag');
-                flagImg.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
-                flagImg.style.display = 'inline-block';
+                if (data.country_code) {
+                    flagImg.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
+                    flagImg.style.display = 'inline-block';
+                }
 
-                userTimezone = data.timezone.id;
-                clearInterval(timeInterval);
-                timeInterval = setInterval(() => updateTime(userTimezone), 1000);
-                updateTime(userTimezone); // immediate update once timezone is resolved
+                if (data.timezone && data.timezone.id) {
+                    userTimezone = data.timezone.id;
+                    clearInterval(timeInterval);
+                    timeInterval = setInterval(() => updateTime(userTimezone), 1000);
+                    updateTime(userTimezone); // immediate update once timezone is resolved
+                }
             })
             .catch(error => {
                 console.error("error fetching ip details: ", error);
