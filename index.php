@@ -108,15 +108,17 @@ $random_title = $titles[array_rand($titles)];
         let userTimezone = null;
 
         // --- feature 2: fetch ip and location data ---
-        // using geojs to grab client-side network details reliably
-        fetch('https://get.geojs.io/v1/ip/geo.json')
+        // using server-side proxy to avoid adblocker/cors issues
+        fetch('ipinfo.php?t=' + Date.now(), { cache: 'no-store' })
             .then(response => {
                 if (!response.ok) throw new Error("ip fetch failed");
                 return response.json();
             })
             .then(data => {
-                document.getElementById('user-ip').innerText = data.ip || 'unknown';
-                document.getElementById('user-location').innerText = (data.city || data.country || 'unknown').toLowerCase();
+                if (!data.success) throw new Error("ip lookup failed");
+
+                document.getElementById('user-ip').innerText = data.ip || '-';
+                document.getElementById('user-location').innerText = (data.city || data.country || '-').toLowerCase();
 
                 const flagImg = document.getElementById('user-flag');
                 if (data.country_code) {
@@ -128,7 +130,7 @@ $random_title = $titles[array_rand($titles)];
                     userTimezone = data.timezone;
                     clearInterval(timeInterval);
                     timeInterval = setInterval(() => updateTime(userTimezone), 1000);
-                    updateTime(userTimezone); // immediate update once timezone is resolved
+                    updateTime(userTimezone);
                 }
             })
             .catch(error => {
