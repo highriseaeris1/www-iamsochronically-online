@@ -16,7 +16,7 @@ $random_title = $titles[array_rand($titles)];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $random_title; ?></title>
-    <meta name="description" content="status page showing real-time network information, ping, and deployment details.">
+    <meta name="description" content="random site (not worth your time)">
 
     <!-- link to our newly refactored glassmorphism css -->
     <link rel="stylesheet" href="assets/css/style.css">
@@ -108,36 +108,50 @@ $random_title = $titles[array_rand($titles)];
         let userTimezone = null;
 
         // --- feature 2: fetch ip and location data ---
-        // using server-side proxy to avoid adblocker/cors issues
-        fetch('ipinfo.php?t=' + Date.now(), { cache: 'no-store' })
-            .then(response => {
-                if (!response.ok) throw new Error("ip fetch failed");
-                return response.json();
-            })
-            .then(data => {
-                if (!data.success) throw new Error("ip lookup failed");
+        // tries server proxy first, then direct api as fallback
+        function applyIpData(data) {
+            document.getElementById('user-ip').innerText = data.ip || '-';
+            document.getElementById('user-location').innerText = (data.city || data.country || '-').toLowerCase();
 
-                document.getElementById('user-ip').innerText = data.ip || '-';
-                document.getElementById('user-location').innerText = (data.city || data.country || '-').toLowerCase();
+            const flagImg = document.getElementById('user-flag');
+            if (data.country_code) {
+                flagImg.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
+                flagImg.style.display = 'inline-block';
+            }
 
-                const flagImg = document.getElementById('user-flag');
-                if (data.country_code) {
-                    flagImg.src = `https://flagcdn.com/w20/${data.country_code.toLowerCase()}.png`;
-                    flagImg.style.display = 'inline-block';
-                }
+            if (data.timezone) {
+                userTimezone = data.timezone;
+                clearInterval(timeInterval);
+                timeInterval = setInterval(() => updateTime(userTimezone), 1000);
+                updateTime(userTimezone);
+            }
+        }
 
-                if (data.timezone) {
-                    userTimezone = data.timezone;
-                    clearInterval(timeInterval);
-                    timeInterval = setInterval(() => updateTime(userTimezone), 1000);
-                    updateTime(userTimezone);
-                }
-            })
-            .catch(error => {
-                console.error("error fetching ip details: ", error);
-                document.getElementById('user-ip').innerText = '-';
-                document.getElementById('user-location').innerText = '-';
-            });
+        function fetchIpInfo() {
+            // attempt 1: our own server-side proxy
+            fetch('ipinfo.php?t=' + Date.now(), { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : Promise.reject('proxy failed'))
+                .then(data => {
+                    if (data.success && data.ip) {
+                        applyIpData(data);
+                    } else {
+                        throw new Error('empty proxy response');
+                    }
+                })
+                .catch(() => {
+                    // attempt 2: direct api call as fallback
+                    fetch('https://get.geojs.io/v1/ip/geo.json')
+                        .then(r => r.ok ? r.json() : Promise.reject('geojs failed'))
+                        .then(data => applyIpData(data))
+                        .catch(err => {
+                            console.error("all ip fetch attempts failed: ", err);
+                            document.getElementById('user-ip').innerText = '-';
+                            document.getElementById('user-location').innerText = '-';
+                        });
+                });
+        }
+
+        fetchIpInfo();
 
         // --- feature 3: live ping measurement ---
         // pings the server exactly where it's hosted
