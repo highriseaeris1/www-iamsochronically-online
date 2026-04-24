@@ -145,12 +145,15 @@ function inline_img($path, $mime) {
 
         function parseGeoJs(d) { return { ip: d.ip, city: d.city, cc: d.country_code }; }
         function parseIpWhoIs(d) { return d.success ? { ip: d.ip, city: d.city, cc: d.country_code } : null; }
-        function parseIpApi(d) { return d.status === 'success' ? { ip: d.query, city: d.city, cc: d.countryCode } : null; }
+        function parseIpApiCo(d) { return !d.error ? { ip: d.ip, city: d.city, cc: d.country_code } : null; }
+        function parseFreeIpApi(d) { return { ip: d.ipAddress, city: d.cityName, cc: d.countryCode }; }
 
+        // all providers use https — http gets blocked as mixed content on mobile
         const geoProviders = [
             { url: 'https://get.geojs.io/v1/ip/geo.json', parse: parseGeoJs },
             { url: 'https://ipwho.is/', parse: parseIpWhoIs },
-            { url: 'http://ip-api.com/json/?fields=status,query,city,countryCode', parse: parseIpApi }
+            { url: 'https://ipapi.co/json/', parse: parseIpApiCo },
+            { url: 'https://freeipapi.com/api/json', parse: parseFreeIpApi }
         ];
 
         async function updateNetworkInfo() {
@@ -163,7 +166,9 @@ function inline_img($path, $mime) {
                     if (data && data.ip) { applyGeoData(data); return; }
                 } catch (e) { continue; }
             }
-            showGeoFailed();
+            // last resort: derive city from browser timezone (e.g. Asia/Jakarta -> jakarta)
+            const tzCity = tz.split('/').pop().replace(/_/g, ' ').toLowerCase();
+            if (tzCity) $('user-location').innerText = tzCity;
         }
 
         updateNetworkInfo();
