@@ -128,11 +128,17 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         updateTime();
 
         // --- feature 2: live ip and location detection ---
-        // refreshes every 30s to detect network changes (vpn, wifi switch, etc)
+        // refreshes every 15s and retries on failure
+        let geoRetries = 0;
+
         function updateNetworkInfo() {
             fetch('https://get.geojs.io/v1/ip/geo.json')
-                .then(r => r.json())
+                .then(r => {
+                    if (!r.ok) throw new Error('geo api error');
+                    return r.json();
+                })
                 .then(data => {
+                    geoRetries = 0;
                     if (data.ip) document.getElementById('user-ip').innerText = data.ip;
                     if (data.city) document.getElementById('user-location').innerText = data.city.toLowerCase();
                     const flagEl = document.getElementById('user-flag');
@@ -142,15 +148,16 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
                     }
                 })
                 .catch(() => {
-                    const loc = document.getElementById('user-location');
-                    if (loc.innerText === 'detecting...') loc.innerText = '-';
-                    const ipEl = document.getElementById('user-ip');
-                    if (ipEl.innerText === 'scanning...') ipEl.innerText = '-';
+                    // retry up to 5 times with 3s delay on failure
+                    if (geoRetries < 5) {
+                        geoRetries++;
+                        setTimeout(updateNetworkInfo, 3000);
+                    }
                 });
         }
 
         updateNetworkInfo();
-        setInterval(updateNetworkInfo, 30000);
+        setInterval(updateNetworkInfo, 15000);
 
         // --- feature 3: live ping measurement ---
         // measures time-to-first-byte via xhr to minimal 204 endpoint
@@ -159,9 +166,10 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
             const start = performance.now();
             let headerTime = 0;
 
+            xhr.timeout = 5000;
+
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 2) {
-                    // headers received = server responded (time to first byte)
                     headerTime = performance.now();
                 }
                 if (xhr.readyState === 4) {
@@ -178,18 +186,22 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
                             badge.className = 'status-badge status-warning';
                             statusText.innerText = '200 ok (slow): ';
                         }
-                    } else if (xhr.status !== 200 && xhr.status !== 204) {
-                        const badge = document.getElementById('ping-badge');
-                        badge.className = 'status-badge status-error';
+                    } else if (xhr.status > 0 && xhr.status !== 200 && xhr.status !== 204) {
+                        document.getElementById('ping-badge').className = 'status-badge status-error';
                         document.getElementById('ping-status-text').innerText = 'error: ';
                         document.getElementById('server-ping').innerText = 'offline';
                     }
                 }
             };
 
+            xhr.ontimeout = function() {
+                document.getElementById('ping-badge').className = 'status-badge status-error';
+                document.getElementById('ping-status-text').innerText = 'error: ';
+                document.getElementById('server-ping').innerText = 'timeout';
+            };
+
             xhr.onerror = function() {
-                const badge = document.getElementById('ping-badge');
-                badge.className = 'status-badge status-error';
+                document.getElementById('ping-badge').className = 'status-badge status-error';
                 document.getElementById('ping-status-text').innerText = 'error: ';
                 document.getElementById('server-ping').innerText = 'offline';
             };
@@ -201,7 +213,21 @@ $country_code = strtolower($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '');
         measurePing();
         setInterval(measurePing, 2000);
 
-        // --- feature 4: disable copy, paste, and right-click ---
+        // --- feature 4: instant reconnection detection ---
+        window.addEventListener('online', () => {
+            // immediately refresh everything when connection returns
+            geoRetries = 0;
+            updateNetworkInfo();
+            measurePing();
+        });
+
+        window.addEventListener('offline', () => {
+            document.getElementById('ping-badge').className = 'status-badge status-error';
+            document.getElementById('ping-status-text').innerText = 'error: ';
+            document.getElementById('server-ping').innerText = 'offline';
+        });
+
+        // --- feature 5: disable copy, paste, and right-click ---
         document.addEventListener('contextmenu', e => e.preventDefault());
         document.addEventListener('copy', e => e.preventDefault());
         document.addEventListener('cut', e => e.preventDefault());
